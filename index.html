@@ -1,0 +1,684 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Protein Binding and Unbound Drug Simulation</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #111827;
+      --panel-2: #1f2937;
+      --text: #e5e7eb;
+      --muted: #94a3b8;
+      --accent: #22c55e;
+      --accent-2: #60a5fa;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+      --border: #334155;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: linear-gradient(180deg, #0b1220, #111827 30%, #0f172a 100%);
+      color: var(--text);
+    }
+    .wrap {
+      max-width: 1250px;
+      margin: 0 auto;
+      padding: 20px;
+    }
+    h1 {
+      margin: 0 0 8px;
+      font-size: 2rem;
+      line-height: 1.1;
+    }
+    .subtitle {
+      color: var(--muted);
+      margin-bottom: 18px;
+      max-width: 900px;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: 360px 1fr;
+      gap: 18px;
+    }
+    .panel {
+      background: rgba(17,24,39,0.92);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 16px;
+      box-shadow: 0 8px 30px rgba(0,0,0,0.25);
+    }
+    .controls {
+      position: sticky;
+      top: 16px;
+      align-self: start;
+    }
+    .section-title {
+      font-size: 0.95rem;
+      font-weight: 700;
+      margin: 4px 0 12px;
+      color: #f8fafc;
+      letter-spacing: 0.02em;
+    }
+    .control {
+      margin-bottom: 14px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid rgba(51,65,85,0.6);
+    }
+    .control:last-child {
+      border-bottom: none;
+      padding-bottom: 0;
+    }
+    label {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      font-size: 0.92rem;
+      margin-bottom: 6px;
+    }
+    .label-text { color: #f3f4f6; }
+    .label-value {
+      color: var(--accent-2);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent-2);
+    }
+    .small {
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-top: 5px;
+      line-height: 1.35;
+    }
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 14px;
+    }
+    button {
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+      padding: 10px 12px;
+      border-radius: 12px;
+      cursor: pointer;
+      font-weight: 600;
+    }
+    button.primary {
+      background: #2563eb;
+      border-color: #3b82f6;
+    }
+    button.warn {
+      background: #92400e;
+      border-color: #b45309;
+    }
+    button:hover { filter: brightness(1.08); }
+    .right {
+      display: grid;
+      gap: 18px;
+    }
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 10px;
+    }
+    .metric {
+      background: rgba(15,23,42,0.8);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 12px;
+      min-height: 84px;
+    }
+    .metric .k {
+      font-size: 0.76rem;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+    .metric .v {
+      font-size: 1.3rem;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+    }
+    .viz-grid {
+      display: grid;
+      grid-template-columns: 1.1fr 0.9fr;
+      gap: 18px;
+    }
+    canvas {
+      width: 100%;
+      display: block;
+      background: rgba(2,6,23,0.75);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+    }
+    #worldCanvas { height: 430px; }
+    #chartCanvas { height: 430px; }
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      margin-top: 10px;
+      color: var(--muted);
+      font-size: 0.86rem;
+    }
+    .dot {
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      border-radius: 999px;
+      margin-right: 7px;
+      transform: translateY(1px);
+    }
+    .explain {
+      line-height: 1.5;
+      color: #d1d5db;
+      font-size: 0.95rem;
+    }
+    .callout {
+      margin-top: 12px;
+      padding: 12px 14px;
+      border-radius: 14px;
+      background: rgba(30,41,59,0.6);
+      border: 1px solid rgba(71,85,105,0.8);
+      color: #e2e8f0;
+    }
+    @media (max-width: 1100px) {
+      .grid, .viz-grid { grid-template-columns: 1fr; }
+      .controls { position: static; }
+      .metrics { grid-template-columns: repeat(2, 1fr); }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Protein Binding, Albumin, and Unbound Drug Simulation</h1>
+    <div class="subtitle">
+      This simulation models albumin-bound drug, unbound drug, drug input, albumin binding capacity, and first-order elimination. Only unbound drug is cleared. Albumin sets how much drug can be held in bound form, while unbound drug is governed by the balance between input and clearance.
+    </div>
+
+    <div class="grid">
+      <div class="panel controls">
+        <div class="section-title">Model controls</div>
+
+        <div class="control">
+          <label><span class="label-text">Drug input rate (units/hour)</span><span class="label-value" id="inputRateVal"></span></label>
+          <input id="inputRate" type="range" min="0" max="12" step="0.1" value="2" />
+          <div class="small">Rate of drug entering the system.</div>
+        </div>
+
+        <div class="control">
+          <label><span class="label-text">Elimination constant k (/hour)</span><span class="label-value" id="kElimVal"></span></label>
+          <input id="kElim" type="range" min="0.005" max="0.2" step="0.005" value="0.04" />
+          <div class="small">Elimination = k × unbound drug. This is the first-order piece.</div>
+        </div>
+
+        <div class="control">
+          <label><span class="label-text">Albumin amount</span><span class="label-value" id="albuminVal"></span></label>
+          <input id="albumin" type="range" min="0" max="80" step="1" value="30" />
+          <div class="small">More albumin = more binding capacity.</div>
+        </div>
+
+        <div class="control">
+          <label><span class="label-text">Binding sites per albumin unit</span><span class="label-value" id="sitesVal"></span></label>
+          <input id="sites" type="range" min="1" max="6" step="1" value="3" />
+          <div class="small">Each albumin unit can bind this many drug units.</div>
+        </div>
+
+        
+        </div>
+
+        <div class="control">
+          <label><span class="label-text">Simulation speed</span><span class="label-value" id="speedVal"></span></label>
+          <input id="speed" type="range" min="0.2" max="20" step="0.2" value="4" />
+          <div class="small">Visual time scale only.</div>
+        </div>
+
+        <div class="btn-row">
+          <button id="playPause" class="primary">Pause</button>
+          <button id="resetBtn">Reset</button>
+          <button id="halveAlbuminBtn" class="warn">Suddenly halve albumin</button>
+        </div>
+
+        <div class="callout" id="narration">
+          At steady state, unbound drug settles where input and first-order clearance are balanced. Albumin mainly changes the size of the bound reservoir and therefore total drug concentration.
+        </div>
+      </div>
+
+      <div class="right">
+        <div class="panel">
+          <div class="section-title">Current state</div>
+          <div class="metrics">
+            <div class="metric"><div class="k">Unbound drug</div><div class="v" id="freeMetric">0</div></div>
+            <div class="metric"><div class="k">Bound drug</div><div class="v" id="boundMetric">0</div></div>
+            <div class="metric"><div class="k">Total drug</div><div class="v" id="totalMetric">0</div></div>
+            <div class="metric"><div class="k">Unbound fraction</div><div class="v" id="fuMetric">0</div></div>
+            <div class="metric"><div class="k">Clearance rate/hour</div><div class="v" id="elimMetric">0</div></div>
+            <div class="metric"><div class="k">Open albumin sites</div><div class="v" id="slotsMetric">0</div></div>
+          </div>
+        </div>
+
+        <div class="viz-grid">
+          <div class="panel">
+            <div class="section-title">Compartment view</div>
+            <canvas id="worldCanvas" width="700" height="430"></canvas>
+            <div class="legend">
+              <span><span class="dot" style="background:#60a5fa"></span>Unbound drug</span>
+              <span><span class="dot" style="background:#f59e0b"></span>Bound drug (on albumin)</span>
+              <span><span class="dot" style="background:#22c55e"></span>Drug input</span>
+              <span><span class="dot" style="background:#ef4444"></span>Clearance</span>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="section-title">Time course</div>
+            <canvas id="chartCanvas" width="520" height="430"></canvas>
+            <div class="legend">
+              <span><span class="dot" style="background:#60a5fa"></span>Unbound drug</span>
+              <span><span class="dot" style="background:#f59e0b"></span>Bound drug</span>
+              <span><span class="dot" style="background:#e5e7eb"></span>Total drug</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel explain">
+          <div class="section-title">How to read this</div>
+          <p>
+            The key point is that clearance acts on <strong>unbound drug</strong>, not directly on the percentage bound. If you keep drug input fixed and elimination first-order, unbound drug tends to settle near the level where <strong>input and clearance are balanced</strong>.
+          </p>
+          <p>
+            Increasing albumin usually does <strong>not</strong> make the steady-state unbound concentration collapse. It mainly creates a larger <strong>bound reservoir</strong>, so total drug rises. Lowering albumin shrinks that reservoir, so total drug falls and the unbound fraction rises. That is the interpretive problem with total concentrations of highly protein-bound drugs.
+          </p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const els = {
+      inputRate: document.getElementById('inputRate'),
+      kElim: document.getElementById('kElim'),
+      albumin: document.getElementById('albumin'),
+      sites: document.getElementById('sites'),
+      
+      speed: document.getElementById('speed'),
+      inputRateVal: document.getElementById('inputRateVal'),
+      kElimVal: document.getElementById('kElimVal'),
+      albuminVal: document.getElementById('albuminVal'),
+      sitesVal: document.getElementById('sitesVal'),
+      
+      speedVal: document.getElementById('speedVal'),
+      freeMetric: document.getElementById('freeMetric'),
+      boundMetric: document.getElementById('boundMetric'),
+      totalMetric: document.getElementById('totalMetric'),
+      fuMetric: document.getElementById('fuMetric'),
+      elimMetric: document.getElementById('elimMetric'),
+      slotsMetric: document.getElementById('slotsMetric'),
+      narration: document.getElementById('narration'),
+      playPause: document.getElementById('playPause'),
+      resetBtn: document.getElementById('resetBtn'),
+      halveAlbuminBtn: document.getElementById('halveAlbuminBtn')
+    };
+
+    const worldCanvas = document.getElementById('worldCanvas');
+    const wctx = worldCanvas.getContext('2d');
+    const chartCanvas = document.getElementById('chartCanvas');
+    const cctx = chartCanvas.getContext('2d');
+
+    const state = {
+      time: 0,
+      free: 50,
+      bound: 90,
+      albumin: 30,
+      playing: true,
+      particlesIn: [],
+      particlesOut: [],
+      history: []
+    };
+
+    function params() {
+      return {
+        inputRate: +els.inputRate.value,
+        kElim: +els.kElim.value,
+        albumin: +els.albumin.value,
+        sites: +els.sites.value,
+        
+        speed: +els.speed.value,
+      };
+    }
+
+    function updateLabels() {
+      const p = params();
+      els.inputRateVal.textContent = p.inputRate.toFixed(1);
+      els.kElimVal.textContent = p.kElim.toFixed(3);
+      els.albuminVal.textContent = p.albumin.toFixed(0);
+      els.sitesVal.textContent = p.sites.toFixed(0);
+      
+      els.speedVal.textContent = p.speed.toFixed(1) + '×';
+    }
+
+    function capacity() {
+      const p = params();
+      return p.albumin * p.sites;
+    }
+
+    function resetSimulation() {
+      const p = params();
+      state.time = 0;
+      state.free = p.kElim > 0 ? p.inputRate / p.kElim : 0;
+      state.bound = Math.min(capacity() * 0.7, state.free * 1.8);
+      state.albumin = p.albumin;
+      state.history = [];
+      state.particlesIn = [];
+      state.particlesOut = [];
+      narrative('Reset. The starting unbound-drug pool is initialized near the balance point where input is approximately matched by first-order elimination. Albumin then determines how much additional drug can sit in the bound reservoir.');
+    }
+
+    function narrative(text) {
+      els.narration.textContent = text;
+    }
+
+    function clamp(n, lo, hi) {
+      return Math.max(lo, Math.min(hi, n));
+    }
+
+    function step(dt) {
+      const p = params();
+      const maxCap = p.albumin * p.sites;
+
+      const input = p.inputRate * dt;
+      const elimination = Math.min(state.free, p.kElim * state.free * dt);
+
+      state.free += input - elimination;
+
+      const total = state.free + state.bound;
+      const desiredBound = Math.min(maxCap, state.free * 1.8);
+      state.bound = Math.min(desiredBound, total);
+      state.free = Math.max(0, total - state.bound);
+
+      state.time += dt;
+
+      spawnParticles(input, elimination);
+
+      if (state.history.length === 0 || state.time - state.history[state.history.length - 1].time >= 0.12) {
+        state.history.push({
+          time: state.time,
+          free: state.free,
+          bound: state.bound,
+          total: state.free + state.bound,
+        });
+      }
+      if (state.history.length > 800) state.history.shift();
+    }
+
+    function spawnParticles(input, elimination) {
+      const inCount = clamp(Math.round(input * 3), 0, 8);
+      const outCount = clamp(Math.round(elimination * 3), 0, 8);
+      for (let i = 0; i < inCount; i++) {
+        state.particlesIn.push({ x: 65 + Math.random() * 40, y: 28 + Math.random() * 20, vy: 1 + Math.random() * 1.2 });
+      }
+      for (let i = 0; i < outCount; i++) {
+        state.particlesOut.push({ x: 615 + Math.random() * 24, y: 318 + Math.random() * 65, vx: 1.8 + Math.random() * 1.6 });
+      }
+      state.particlesIn = state.particlesIn.slice(-70);
+      state.particlesOut = state.particlesOut.slice(-70);
+    }
+
+    function drawWorld() {
+      const ctx = wctx;
+      const W = worldCanvas.width;
+      const H = worldCanvas.height;
+      ctx.clearRect(0, 0, W, H);
+
+      ctx.fillStyle = '#020617';
+      ctx.fillRect(0, 0, W, H);
+
+      // Hopper
+      ctx.fillStyle = '#14532d';
+      ctx.beginPath();
+      ctx.moveTo(30, 20);
+      ctx.lineTo(140, 20);
+      ctx.lineTo(122, 75);
+      ctx.lineTo(48, 75);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#bbf7d0';
+      ctx.font = '14px sans-serif';
+      ctx.fillText('Drug input', 48, 48);
+
+      // Main container
+      ctx.strokeStyle = '#64748b';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(40, 90, 580, 290);
+
+      // Elimination holes
+      for (let i = 0; i < 5; i++) {
+        ctx.fillStyle = '#ef4444';
+        ctx.beginPath();
+        ctx.arc(625, 140 + i * 48, 7, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = '#fecaca';
+      ctx.fillText('Clearance', 548, 110);
+
+      // Albumin particles
+      const p = params();
+      const albuminToDraw = Math.min(40, p.albumin);
+      const cols = 8;
+      const slotsPer = p.sites;
+      const occupancy = p.albumin > 0 ? state.bound / Math.max(1, p.albumin) : 0;
+
+      for (let i = 0; i < albuminToDraw; i++) {
+        const col = i % cols;
+        const row = Math.floor(i / cols);
+        const x = 90 + col * 58;
+        const y = 135 + row * 58;
+
+        // albumin body
+        ctx.fillStyle = '#334155';
+        for (let a = 0; a < 14; a++) {
+          const ang = (Math.PI * 2 * a) / 14;
+          const r = 18 + (a % 2 ? 4 : 0);
+          ctx.beginPath();
+          ctx.arc(x + Math.cos(ang) * 4, y + Math.sin(ang) * 4, r / 2.6, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.fillStyle = '#475569';
+        ctx.beginPath();
+        ctx.arc(x, y, 16, 0, Math.PI * 2);
+        ctx.fill();
+
+        const marblesHere = clamp(Math.round(occupancy), 0, slotsPer);
+        for (let s = 0; s < slotsPer; s++) {
+          const mx = x - (slotsPer - 1) * 6 + s * 12;
+          const my = y;
+          ctx.beginPath();
+          ctx.arc(mx, my, 4.4, 0, Math.PI * 2);
+          ctx.fillStyle = s < marblesHere ? '#f59e0b' : '#1e293b';
+          ctx.fill();
+        }
+      }
+
+      // Unbound drug particles
+      const freeToDraw = Math.min(140, Math.round(state.free));
+      for (let i = 0; i < freeToDraw; i++) {
+        const x = 70 + ((i * 37) % 500);
+        const y = 240 + ((i * 61) % 110);
+        ctx.beginPath();
+        ctx.arc(x, y, 5, 0, Math.PI * 2);
+        ctx.fillStyle = '#60a5fa';
+        ctx.fill();
+      }
+
+      // In particles
+      for (const p of state.particlesIn) {
+        p.y += p.vy;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 4, 0, Math.PI * 2);
+        ctx.fillStyle = '#22c55e';
+        ctx.fill();
+      }
+      state.particlesIn = state.particlesIn.filter(p => p.y < 100);
+
+      // Out particles
+      for (const p of state.particlesOut) {
+        p.x += p.vx;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 4, 0, Math.PI * 2);
+        ctx.fillStyle = '#ef4444';
+        ctx.fill();
+      }
+      state.particlesOut = state.particlesOut.filter(p => p.x < W + 30);
+
+      ctx.fillStyle = '#cbd5e1';
+      ctx.font = '13px sans-serif';
+      ctx.fillText('Bound drug is carried on albumin', 68, 112);
+      ctx.fillText('Unbound drug is available for clearance', 68, 396);
+    }
+
+    function drawChart() {
+      const ctx = cctx;
+      const W = chartCanvas.width;
+      const H = chartCanvas.height;
+      ctx.clearRect(0, 0, W, H);
+      ctx.fillStyle = '#020617';
+      ctx.fillRect(0, 0, W, H);
+
+      const pad = { l: 44, r: 14, t: 16, b: 36 };
+      const plotW = W - pad.l - pad.r;
+      const plotH = H - pad.t - pad.b;
+      const hist = state.history;
+      if (hist.length < 2) return;
+
+      let maxY = 10;
+      for (const h of hist) maxY = Math.max(maxY, h.total);
+      maxY *= 1.1;
+      const t0 = hist[0].time;
+      const t1 = hist[hist.length - 1].time;
+      const dt = Math.max(1, t1 - t0);
+
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 1;
+      for (let i = 0; i <= 5; i++) {
+        const y = pad.t + (plotH * i) / 5;
+        ctx.beginPath();
+        ctx.moveTo(pad.l, y);
+        ctx.lineTo(W - pad.r, y);
+        ctx.stroke();
+      }
+      for (let i = 0; i <= 5; i++) {
+        const val = maxY - (maxY * i) / 5;
+        const y = pad.t + (plotH * i) / 5;
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = '12px sans-serif';
+        ctx.fillText(val.toFixed(0), 8, y + 4);
+      }
+
+      function plotLine(key, color, width = 2.5) {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = width;
+        ctx.beginPath();
+        hist.forEach((h, i) => {
+          const x = pad.l + ((h.time - t0) / dt) * plotW;
+          const y = pad.t + plotH - (h[key] / maxY) * plotH;
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+      }
+
+      plotLine('total', '#e5e7eb', 2.2);
+      plotLine('bound', '#f59e0b', 2.5);
+      plotLine('free', '#60a5fa', 2.5);
+
+      ctx.strokeStyle = '#64748b';
+      ctx.strokeRect(pad.l, pad.t, plotW, plotH);
+      ctx.fillStyle = '#94a3b8';
+      ctx.fillText('time', W / 2 - 10, H - 10);
+      ctx.save();
+      ctx.translate(14, H / 2 + 20);
+      ctx.rotate(-Math.PI / 2);
+      ctx.fillText('drug units', 0, 0);
+      ctx.restore();
+    }
+
+    function updateMetrics() {
+      const p = params();
+      const total = state.free + state.bound;
+      const fu = total > 0 ? state.free / total : 0;
+      const open = Math.max(0, p.albumin * p.sites - state.bound);
+      const elim = p.kElim * state.free;
+      els.freeMetric.textContent = state.free.toFixed(1);
+      els.boundMetric.textContent = state.bound.toFixed(1);
+      els.totalMetric.textContent = total.toFixed(1);
+      els.fuMetric.textContent = fu.toFixed(3);
+      els.elimMetric.textContent = elim.toFixed(2);
+      els.slotsMetric.textContent = open.toFixed(1);
+
+      const targetFree = p.kElim > 0 ? p.inputRate / p.kElim : 0;
+      if (p.albumin === 0) {
+        narrative('No albumin: there is no bound reservoir. Total drug now mostly equals unbound drug.');
+      } else if (Math.abs(state.free - targetFree) < 2) {
+        narrative('Unbound drug is near its first-order balance point. Changing albumin now mainly changes the bound reservoir and total drug concentration.');
+      } else if (state.free > targetFree + 4) {
+        narrative('Unbound drug is above the balance point, so first-order elimination is temporarily outrunning input.');
+      } else if (state.free < targetFree - 4) {
+        narrative('Unbound drug is below the balance point, so input is temporarily exceeding elimination.');
+      }
+    }
+
+    function animate() {
+      updateLabels();
+      const p = params();
+      if (state.playing) {
+        const dt = 0.02 * p.speed;
+        for (let i = 0; i < 2; i++) step(dt / 2);
+      }
+      drawWorld();
+      drawChart();
+      updateMetrics();
+      requestAnimationFrame(animate);
+    }
+
+    // Events
+    document.querySelectorAll('input').forEach(el => el.addEventListener('input', () => {
+      updateLabels();
+      if (el.id === 'albumin') {
+        const maxCap = capacity();
+        if (state.bound > maxCap) {
+          state.free += state.bound - maxCap;
+          state.bound = maxCap;
+        }
+      }
+    }));
+
+    els.playPause.addEventListener('click', () => {
+      state.playing = !state.playing;
+      els.playPause.textContent = state.playing ? 'Pause' : 'Play';
+    });
+
+    els.resetBtn.addEventListener('click', resetSimulation);
+
+    els.halveAlbuminBtn.addEventListener('click', () => {
+      const next = Math.max(0, Math.floor(+els.albumin.value / 2));
+      els.albumin.value = next;
+      updateLabels();
+      const maxCap = capacity();
+      if (state.bound > maxCap) {
+        const released = state.bound - maxCap;
+        state.bound = maxCap;
+        state.free += released;
+      }
+      narrative('Albumin was suddenly cut in half. Binding capacity fell, so less drug can remain bound. Unbound drug transiently rises, then first-order elimination pulls the system toward a new steady state.');
+    });
+
+    updateLabels();
+    resetSimulation();
+    animate();
+  </script>
+</body>
+</html>
